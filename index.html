@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手を読む — いちばん短い作例</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font-family: "BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", "Yu Gothic", sans-serif; text-align: center; }
+  h1 { font-size: 1.2rem; margin: 16px 0 4px; }
+  p { margin: 4px 0 12px; color: #aaa; font-size: .9rem; }
+  canvas { width: min(100%, 640px); border-radius: 12px; background: #000; }
+  button { font: inherit; font-size: 1.1rem; padding: 12px 28px; border: 0; border-radius: 999px; background: #4fc3f7; color: #000; margin: 8px; }
+  video { display: none; }
+</style>
+</head>
+<body>
+<h1>手を読む：シャボン玉</h1>
+<p>親指と人さし指をつまむと、シャボン玉が出ます。グーを1秒で全部割れます。</p>
+<canvas id="view"></canvas><br>
+<button id="startBtn">はじめる</button>
+<p id="msg">映像は端末の中だけで処理し、どこにも送りません。</p>
+<video id="video" playsinline muted></video>
+
+<script type="module">
+import { startHands, drawVideo, drawHand, drawRing, pinchPoint, isFist, Pinch, Hold } from "./te-yomi.js";
+
+const view = document.getElementById("view"), ctx = view.getContext("2d");
+const msg = document.getElementById("msg"), startBtn = document.getElementById("startBtn");
+const pinch = new Pinch(), fist = new Hold(1000);
+let bubbles = [];
+
+startBtn.onclick = async () => {
+  startBtn.disabled = true;
+  try {
+    const te = await startHands({ video: document.getElementById("video"), hands: 1, onStatus: t => msg.textContent = t, onFrame: draw });
+    view.width = te.width; view.height = te.height;
+    startBtn.hidden = true;
+    msg.textContent = "つまんでみてください";
+  } catch (e) { msg.textContent = e.message; startBtn.disabled = false; }
+};
+
+function draw(hands) {
+  drawVideo(ctx, document.getElementById("video"));
+  const p = hands[0] && hands[0].p;
+  if (p) {
+    if (pinch.update(p) && Math.random() < 0.3) {          // つまんでいる間、ときどきシャボン玉を出す
+      const c = pinchPoint(p);
+      bubbles.push({ x: c.x, y: c.y, r: 8 + Math.random() * 22, hue: Math.random() * 360 });
+    }
+    drawRing(ctx, p[9], fist.update(isFist(p)));
+    if (fist.fired) bubbles = [];                          // グー1秒で全部割る
+    drawHand(ctx, p);
+  }
+  for (const b of bubbles) {                               // ふわふわ上にのぼる
+    b.y -= 1.5; b.x += Math.sin(b.y / 20);
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${b.hue},90%,75%,.9)`; ctx.lineWidth = 2; ctx.stroke();
+  }
+  bubbles = bubbles.filter(b => b.y > -b.r);
+}
+</script>
+</body>
+</html>
