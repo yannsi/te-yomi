@@ -15,7 +15,7 @@
 <button id="startBtn">はじめる</button>
 
 <script type="module">
-import { startHands } from "https://cdn.jsdelivr.net/gh/yannsi/te-yomi@v0.1.0/te-yomi.js";
+import { startHands } from "https://cdn.jsdelivr.net/gh/yannsi/te-yomi@main/te-yomi.js";
 
 document.getElementById("startBtn").onclick = async () => {
   await startHands({
