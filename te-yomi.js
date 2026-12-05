@@ -250,16 +250,17 @@ export function drawVideo(ctx, video, { dim = 0.35, mirror = true } = {}) {
 }
 
 // 手の骨格を描く
-export function drawHand(ctx, p, { color = "rgba(79,195,247,0.9)", dot = "#fff" } = {}) {
+//   width / radius で線の太さと点の大きさを決められる（省くと画面の大きさに合わせる）
+export function drawHand(ctx, p, { color = "rgba(79,195,247,0.9)", dot = "#fff", width, radius } = {}) {
   const W = ctx.canvas.width;
   ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(2, W * 0.004);
+  ctx.lineWidth = width || Math.max(2, W * 0.004);
   ctx.beginPath();
   BONES.forEach(([a, b]) => { ctx.moveTo(p[a].x, p[a].y); ctx.lineTo(p[b].x, p[b].y); });
   ctx.stroke();
   if (dot) {
     ctx.fillStyle = dot;
-    const r = Math.max(2.5, W * 0.005);
+    const r = radius || Math.max(2.5, W * 0.005);
     p.forEach(q => { ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill(); });
   }
 }
