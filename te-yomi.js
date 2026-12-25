@@ -111,17 +111,18 @@ export async function startHands({
   onStatus = () => {}, onFrame = () => {},
 } = {}) {
   if (!video) throw new Error("video 要素を渡してください");
+  let stream = null;
   try {
     // カメラの起動とAIの読み込みを同時に進める
     const cam = navigator.mediaDevices.getUserMedia({
       video: { facingMode, width: { ideal: width }, height: { ideal: height } }, audio: false,
     });
     const ai = preloadHands({ kind, hands, onStatus });
-    const stream = await cam;
+    stream = await cam;
     video.srcObject = stream;
     video.muted = true; video.playsInline = true;
     await video.play();
-    const task = await ai;
+    let task = await ai;
     listeners.delete(onStatus);
 
     const te = {
@@ -134,25 +135,42 @@ export async function startHands({
     };
 
     let lastVideoTime = -1, latest = [], frames = 0, fpsT = performance.now();
+    let errors = 0, remaking = false, remakes = 0;
+    // 読み取りが続けて失敗したら（スマホが画面の処理を打ち切ったときなど）、AIを作り直す。3回まで
+    const remake = async () => {
+      remaking = true; remakes++;
+      delete loading[kind + ":" + hands];
+      try { task = te.task = await preloadHands({ kind, hands }); errors = 0; }
+      catch (e) { console.error("AIを作り直せませんでした", e); }
+      remaking = false;
+    };
     const loop = () => {
       if (!te.running) return;
+      requestAnimationFrame(loop);   // 先に次の回を予約しておく（途中で失敗しても止まらないように）
       const now = performance.now();
       let fresh = false;
       if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
-        const res = kind === "gesture" ? task.recognizeForVideo(video, now) : task.detectForVideo(video, now);
-        latest = toHands(res, te.width, te.height, mirror);
-        fresh = true;
-        frames++;
+        if (!remaking) try {
+          const res = kind === "gesture" ? task.recognizeForVideo(video, now) : task.detectForVideo(video, now);
+          latest = toHands(res, te.width, te.height, mirror);
+          fresh = true;
+          frames++;
+          errors = 0;
+        } catch (e) {
+          if (errors++ === 0) console.warn("手の読み取りに失敗しました。続けます", e);
+          latest = [];
+          if (errors >= 10 && remakes < 3) remake();
+        }
       }
       if (now - fpsT > 1000) { te.fps = Math.round(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; }
       onFrame(latest, { width: te.width, height: te.height, fresh, now });
-      requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
     return te;
   } catch (e) {
     listeners.delete(onStatus);
+    if (stream) stream.getTracks().forEach(t => t.stop());   // 始められなかったら、カメラをつけたままにしない
     throw new Error(friendlyError(e));
   }
 }
